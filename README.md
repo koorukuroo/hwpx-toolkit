@@ -1,6 +1,9 @@
-# hwpx-toolkit
+# HWPX Toolkit — 한글 문서 생성·편집·변환 도구
 
-한글(한컴오피스) **HWPX 문서를 읽고, 만들고, 고치고, 검증하는** MIT 라이선스 도구 모음이자 Claude 스킬입니다.
+한글(한컴오피스) **HWPX 문서를 읽고, 생성하고, 편집하고, 검증하는** Python CLI이자 Claude Code 스킬입니다. HWP(5.x) → HWPX 변환도 지원합니다. MIT 라이선스.
+
+A Python toolkit and Claude Code skill for reading, creating, editing, and validating
+Korean HWPX (Hancom Office Hangul) documents, with HWP-to-HWPX conversion support.
 
 - **의존성 없음** — 코어와 CLI는 Python 3.9+ 표준 라이브러리만 사용합니다 (`pip install` 불필요; 동봉한 HWP 변환 엔진은 상위 프로젝트 기준 3.10+). HWP→HWPX 변환(`from-hwp`)도 동봉한 순수 Python 엔진(python-hwpx의 HWP5 리더를 stdlib로 포팅)으로 동작하며, Node.js 18+는 rhwp 폴백 엔진에만 필요합니다.
 - **원본 보존 편집** — 문서를 고칠 때 변경된 XML 파트만 교체하고, 나머지 ZIP 엔트리는 **바이트 단위로 동일**하게 유지합니다. 이미지·글꼴·스타일이 재저장으로 손상되지 않습니다.
