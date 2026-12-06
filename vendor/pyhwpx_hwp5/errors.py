@@ -8,7 +8,7 @@ hwpx-toolkit 포팅: python-hwpx의 ``hwpx.errors``에서 HWP5에 필요한 두 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
@@ -67,10 +67,18 @@ class Hwp5ConversionReport:
 
     unconverted: Mapping[str, int]
     dropped: Mapping[str, int]
+    #: Signs of a damaged file the reader read past, by kind (``malformed-controls``, ``paragraph-text-short``,
+    #: ``section-level-jumps``, ``docinfo-level-jumps``, ``section-count-mismatch``): the document opened may
+    #: lack content of the file. Empty for a sound file (#829).
+    damaged: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
 
     @classmethod
-    def of(cls, unconverted: Mapping[str, int], dropped: Mapping[str, int]) -> "Hwp5ConversionReport":
-        return cls(MappingProxyType(dict(unconverted)), MappingProxyType(dict(dropped)))
+    def of(
+        cls, unconverted: Mapping[str, int], dropped: Mapping[str, int], damaged: Mapping[str, int] | None = None
+    ) -> "Hwp5ConversionReport":
+        return cls(
+            MappingProxyType(dict(unconverted)), MappingProxyType(dict(dropped)), MappingProxyType(dict(damaged or {}))
+        )
 
 
 def damaged(message: str, **context: object) -> Hwp5Error:

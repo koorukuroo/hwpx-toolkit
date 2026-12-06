@@ -16,13 +16,14 @@ def _rebuild_without_mimetype_first(src, dst):
             zout.writestr(info, zin.read(info.filename))
 
 
-def test_mimetype_not_first_fails(tmp_path):
+def test_mimetype_not_first_warns(tmp_path):
+    # 한/글은 이런 파일을 열고 스스로 그렇게 저장하기도 한다 → 경고 (python-hwpx 7.1 #811)
     src = build_minimal_hwpx(tmp_path / "src.hwpx")
     bad = tmp_path / "bad.hwpx"
     _rebuild_without_mimetype_first(src, bad)
     r = validate_package(bad)
-    assert not r["ok"]
-    assert any(e.startswith("mimetype-not-first") for e in r["errors"])
+    assert r["ok"], r["errors"]
+    assert any(w.startswith("mimetype-not-first") for w in r["warnings"])
 
 
 def _replace_entry(src, dst, name, new_bytes):
@@ -71,6 +72,24 @@ def test_missing_secpr_fails(tmp_path):
                    (sec[:start] + sec[end:]).encode("utf-8"))
     r = validate_package(bad)
     assert any(e.startswith("secpr-missing") for e in r["errors"])
+
+
+def test_secpr_in_later_paragraph_warns(tmp_path):
+    from core.package import HwpxPackage
+    src = build_minimal_hwpx(tmp_path / "src.hwpx")
+    moved = tmp_path / "moved.hwpx"
+    sec = HwpxPackage.open(src).read_text("Contents/section0.xml")
+    start = sec.index("<hp:secPr")
+    end = sec.index("</hp:secPr>") + len("</hp:secPr>")
+    secpr = sec[start:end]
+    body = sec[:start] + sec[end:]
+    later = ('<hp:p id="9" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">'
+             '<hp:run charPrIDRef="0">' + secpr + '<hp:t/></hp:run></hp:p>')
+    body = body.replace("</hs:sec>", later + "</hs:sec>")
+    _replace_entry(src, moved, "Contents/section0.xml", body.encode("utf-8"))
+    r = validate_package(moved)
+    assert not any(e.startswith("secpr-missing") for e in r["errors"]), r["errors"]
+    assert any(w.startswith("secpr-not-first") for w in r["warnings"])
 
 
 def test_itemcnt_non_numeric_reports_error_without_crash(tmp_path):

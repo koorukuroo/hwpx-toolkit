@@ -24,7 +24,7 @@ import zipfile
 from pathlib import Path
 
 from core.errors import PackageError
-from core import guards
+from core import guards, package
 
 ROOT = Path(__file__).resolve().parent.parent
 WRAPPER = ROOT / "scripts" / "rhwp_convert.mjs"
@@ -56,6 +56,8 @@ def _convert_python(src, dst):
     report = {
         "unconverted": dict(converted.report.unconverted),
         "dropped": dict(converted.report.dropped),
+        # 손상 징후(레코드 단계 건너뜀·짧은 문단 글 등): 비어 있지 않으면 원본 일부가 빠졌을 수 있다
+        "damaged": dict(getattr(converted.report, "damaged", {}) or {}),
         "notes": dict(converted.source.notes),
     }
     return {"engine": "python", "report": report}
@@ -202,6 +204,7 @@ def hwp_to_hwpx(src, dst, *, engine="auto", timeout=120):
         raise PackageError(f"from-hwp는 .hwp 입력만 받습니다: {src.name}")
     if src.resolve() == dst.resolve():
         raise PackageError("출력 경로는 입력 .hwp와 달라야 합니다")
+    package.refuse_hwp_target(dst)
 
     result = None
     fallback_reason = None

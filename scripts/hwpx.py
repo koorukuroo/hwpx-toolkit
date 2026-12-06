@@ -17,7 +17,7 @@ from core import fill as fill_mod  # noqa: E402
 from core import lint as lint_mod  # noqa: E402
 from core import markdown as md_mod  # noqa: E402
 from core import repair as repair_mod  # noqa: E402
-from core.package import HwpxPackage, PackageError, pack_dir  # noqa: E402
+from core.package import HwpxPackage, PackageError, pack_dir, refuse_hwp_target  # noqa: E402
 from core.template import build_from_template  # noqa: E402
 
 
@@ -623,10 +623,27 @@ def build_parser():
     return p
 
 
+# 문서(.hwpx)를 써내는 인자. guard의 output은 검사 대상(입력)이고, render·unpack의 출력은 폴더라 뺀다.
+_DOC_OUTPUT_ATTRS = {"pack": ("out",)}
+_NO_DOC_OUTPUT = {"guard", "render", "unpack"}
+
+
+def _doc_outputs(args):
+    if args.command in _NO_DOC_OUTPUT:
+        return []
+    attrs = _DOC_OUTPUT_ATTRS.get(args.command, ("dst", "output"))
+    return [v for v in (getattr(args, a, None) for a in attrs) if isinstance(v, str)]
+
+
 def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
+        for target in _doc_outputs(args):
+            refuse_hwp_target(target)
         return args.func(args)
+    except json.JSONDecodeError as e:
+        print(json.dumps({"ok": False, "error": f"JSON 형식 오류: {e}"}, ensure_ascii=False))
+        return 2
     except (PackageError, ET.ParseError, OSError) as e:
         print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False))
         return 2

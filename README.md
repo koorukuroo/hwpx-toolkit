@@ -40,7 +40,7 @@ ln -s "$(pwd)" ~/.claude/skills/hwpx-toolkit
 
 `SKILL.md`가 진입점이며, 어떤 요청에 어떤 커맨드를 쓸지에 대한 의사결정 트리와 필수 규칙이 담겨 있습니다.
 
-**선택 사항** — `from-hwp`의 기본 엔진은 `vendor/pyhwpx_hwp5/`(python-hwpx 6.8.0 HWP5 리더, Apache-2.0)로 추가 설치가 없습니다. python 엔진이 읽지 못하는 파일(손상 등)은 Node.js 18+가 있을 때 `vendor/rhwp/`(@rhwp/core WASM, MIT)로 자동 폴백합니다.
+**선택 사항** — `from-hwp`의 기본 엔진은 `vendor/pyhwpx_hwp5/`(python-hwpx 7.1.0 HWP5 리더, Apache-2.0)로 추가 설치가 없습니다. python 엔진이 읽지 못하는 파일(손상 등)은 Node.js 18+가 있을 때 `vendor/rhwp/`(@rhwp/core WASM, MIT)로 자동 폴백합니다.
 
 ---
 
@@ -169,7 +169,7 @@ python3 scripts/hwpx.py lint 공고문.hwpx                     # 표기 검수
 
 `.hwp` 원본을 직접 읽거나 고치지는 않습니다. 변환은 사용자가 명시적으로 요청할 때만 수행하며, 결과는 항상 별도 `.hwpx` 파일입니다.
 
-변환 결과 JSON의 `report`를 확인하세요. python 엔진은 `unconverted`(변환기가 아직 옮기지 않는 내용)와 `dropped`(HWPX에 자리가 없는 데이터)를 종류별 개수로 보고하며, 둘 다 비어 있으면 서식이 그대로 옮겨진 것입니다. 암호·배포용·DRM 문서는 `[hwp5-password]` 같은 코드로 즉시 실패합니다.
+변환 결과 JSON의 `report`를 확인하세요. python 엔진은 `unconverted`(변환기가 아직 옮기지 않는 내용)와 `dropped`(HWPX에 자리가 없는 데이터)를 종류별 개수로 보고하며, 둘 다 비어 있으면 서식이 그대로 옮겨진 것입니다. `damaged`(깨진 컨트롤 문자·짧은 문단 글·레코드 단계 건너뜀 등 손상 징후)가 비어 있지 않으면 원본 파일 일부가 손상돼 내용이 빠졌을 수 있습니다. 암호·배포용·DRM 문서는 `[hwp5-password]` 같은 코드로 즉시 실패합니다.
 
 두 엔진의 보존 범위 (실물 공문·보고서·양식 11건 비교):
 

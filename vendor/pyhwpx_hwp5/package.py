@@ -8,23 +8,28 @@
 (and the chart part a Hancom chart keeps in its storage to ``Chart/``),
 and writes the package files (``mimetype``, ``version.xml``, the
 ``META-INF`` container, ``Contents/content.hpf``, ``settings.xml`` and the
-text preview) around them. :func:`to_hwpx_bytes` zips the parts so the
+text preview) around them, with the memo replies (``Contents/memoExtended.xml``)
+and the bibliography (``Custom/bibliography.xml``) a document keeps. :func:`to_hwpx_bytes` zips the parts so the
 ordinary HWPX reader can open them.
 """
 
 from __future__ import annotations
 
 import io
+import re
+import struct
 import zipfile
 from dataclasses import dataclass
 
 from . import _etree as etree  # hwpx-toolkit: stdlib port of the lxml subset used
 
+from . import bodytext as bt
 from . import controls as ct
 from . import docinfo as di
 from . import records as rec
 from . import shapes as sh
-from .header_xml import build_header, track_changes
+from .errors import Hwp5Error, damaged, limit_exceeded
+from .header_xml import blank_border_fill_id, build_header, track_changes
 from .owpml import NS, XML_DECLARATION, root, serialize, sub, xml_text
 from .reader import Hwp5File, read_hwp5
 from .section_xml import ConversionReport, build_section, memo_bodies
@@ -120,9 +125,8 @@ def _bin_items(doc: Hwp5File, info: di.DocInfo) -> list[tuple[str, str, bytes, s
         path = f"BinData/{item.stream_name}"
         if not doc.compound.has_stream(path):
             continue
-        raw = doc.compound.read(path)
         compressed = doc.header.compressed if item.compression == 0 else item.compression == 1
-        payload = rec.inflate(raw, path) if compressed else raw
+        payload = rec.inflate_stream(doc.compound, path) if compressed else doc.compound.read(path)
         if item.kind == di.BIN_STORAGE:
             items.append((f"ole{place}", f"BinData/ole{place}.ole", payload, "application/ole", False))
         else:
@@ -136,9 +140,13 @@ def _content_hpf(
     master_pages: list[int],
     bins: list[tuple[str, str, bytes, str, bool]],
     scripts: bool = False,
+    memo_replies: bool = False,
+    bibliography: bool = False,
 ) -> bytes:
     """The package manifest and spine; *master_pages* holds the number of
-    master pages of each section, whose items go just before the section's."""
+    master pages of each section, whose items go just before the section's.
+    The memo replies part follows the header, and the bibliography comes
+    last in both, as Hancom lists them."""
 
     sections = len(master_pages)
     package = root("opf:package")
@@ -172,6 +180,12 @@ def _content_hpf(
         attrs.append(("isEmbeded", 1 if embedded else 0))
         sub(manifest, "opf:item", attrs)
     sub(manifest, "opf:item", (("id", "header"), ("href", "Contents/header.xml"), ("media-type", "application/xml")))
+    if memo_replies:
+        sub(
+            manifest,
+            "opf:item",
+            (("id", "memoextended"), ("href", "Contents/memoExtended.xml"), ("media-type", "application/xml")),
+        )
     first = 0
     for index, count in enumerate(master_pages):
         for number in range(first, first + count):
@@ -189,12 +203,16 @@ def _content_hpf(
     for item_id, href in _SCRIPT_PARTS if scripts else ():
         sub(manifest, "opf:item", (("id", item_id), ("href", href), ("media-type", _SCRIPT_MEDIA)))
     sub(manifest, "opf:item", (("id", "settings"), ("href", "settings.xml"), ("media-type", "application/xml")))
+    if bibliography:
+        sub(manifest, "opf:item", (("id", "bibliography"), ("href", "Custom/bibliography.xml"), ("media-type", "application/xml")))
     spine = sub(package, "opf:spine")
     sub(spine, "opf:itemref", (("idref", "header"), ("linear", "yes")))
     for index in range(sections):
         sub(spine, "opf:itemref", (("idref", f"section{index}"), ("linear", "yes")))
     for item_id, _ in _SCRIPT_PARTS if scripts else ():
         sub(spine, "opf:itemref", (("idref", item_id), ("linear", "yes")))
+    if bibliography:
+        sub(spine, "opf:itemref", (("idref", "bibliography"), ("linear", "yes")))
     return serialize(package)
 
 
@@ -209,7 +227,14 @@ def _scripts(doc: Hwp5File, report: ConversionReport) -> list[str] | None:
 
     if not doc.compound.has_stream("Scripts/DefaultJScript"):
         return None
-    scripts = read_scripts(doc.compound.read("Scripts/DefaultJScript"), is_compressed=doc.header.compressed)
+    raw, packed = doc.compound.read("Scripts/DefaultJScript"), doc.header.compressed
+    if packed:
+        try:  # counted against the document's total like every other stream
+            raw, packed = rec.inflate_stream(doc.compound, "Scripts/DefaultJScript", raw), False
+        except Hwp5Error as exc:
+            if exc.code == "hwp5-limit-exceeded":
+                raise
+    scripts = read_scripts(raw, is_compressed=packed)
     if scripts is None:
         report.drop("scripts")
         return None
@@ -247,6 +272,52 @@ def _settings(info: di.DocInfo, report: ConversionReport) -> bytes:
     return serialize(settings)
 
 
+_EXTENDED = "http://www.hancom.co.kr/hwpml/2021/extended"
+
+
+def _memo_replies(doc: Hwp5File, report: ConversionReport) -> bytes | None:
+    """``Contents/memoExtended.xml`` from the ``MemoExtended`` stream: its one
+    record holds a count, then each answering memo's id and the id of the memo
+    it answers. None when the document has no such stream."""
+
+    if not doc.compound.has_stream("MemoExtended"):
+        return None
+    try:
+        records = rec.parse_records(doc.stream("MemoExtended"), "MemoExtended").records
+    except Hwp5Error as exc:  # a damaged optional stream drops only itself
+        if exc.code == "hwp5-limit-exceeded":
+            raise  # the document is past its total: that is not this stream's damage
+        records = []
+    payload = next((record.payload for record in records if record.tag == rec.MEMO_EXTENDED), b"")
+    count = struct.unpack_from("<I", payload)[0] if len(payload) >= 4 else -1
+    if count < 0 or len(payload) != 4 + 8 * count:
+        report.drop("memo-replies")
+        return None
+    memos = etree.Element(f"{{{_EXTENDED}}}memosEx", nsmap={"he": _EXTENDED})
+    for offset in range(4, len(payload), 8):
+        memo_id, parent_id = struct.unpack_from("<II", payload, offset)
+        etree.SubElement(memos, f"{{{_EXTENDED}}}memo", id=str(memo_id), parentId=str(parent_id))
+    return serialize(memos)
+
+
+def _bibliography(doc: Hwp5File, report: ConversionReport) -> bytes | None:
+    """``Custom/bibliography.xml``: the document's sources, which the
+    ``Bibliography`` stream keeps as its length and then the part itself."""
+
+    if not doc.compound.has_stream("Bibliography"):
+        return None
+    try:
+        data = doc.stream("Bibliography")
+    except Hwp5Error as exc:
+        if exc.code == "hwp5-limit-exceeded":
+            raise
+        data = b""
+    if len(data) < 4 or struct.unpack_from("<I", data)[0] != len(data) - 4:
+        report.drop("bibliography")
+        return None
+    return data[4:]
+
+
 def _preview_text(doc: Hwp5File) -> bytes:
     if not doc.compound.has_stream("PrvText"):
         return b""
@@ -254,10 +325,85 @@ def _preview_text(doc: Hwp5File) -> bytes:
     return text.encode("utf-8")
 
 
-def convert(data: bytes) -> Converted:
-    """Convert the bytes of a ``.hwp`` file into HWPX package parts."""
+#: A section's reference to border and fill 0 (none), as serialized: pages,
+#: tables, cells and cell zones without a border and fill.
+_NO_BORDER_FILL = b' borderFillIDRef="0"'
+#: A start tag of a serialized part (attribute values keep < and > escaped).
+_START_TAG = re.compile(rb"<[^<>]*>")
 
+
+def _refers_to_no_border_fill(part: bytes) -> bool:
+    return _NO_BORDER_FILL in part and any(_NO_BORDER_FILL in tag.group(0) for tag in _START_TAG.finditer(part))
+
+
+def _to_blank_border_fill(part: bytes, blank: int) -> bytes:
+    """*part* with its references to border and fill 0 made to the blank one."""
+
+    if _NO_BORDER_FILL not in part:
+        return part
+    to = f' borderFillIDRef="{blank}"'.encode()
+    return _START_TAG.sub(lambda tag: tag.group(0).replace(_NO_BORDER_FILL, to), part)
+
+#: The largest ``.hwp`` file that is read (each stream inside is bounded
+#: separately by :data:`hwpx.hwp5.cfb.MAX_STREAM_BYTES`).
+MAX_FILE_BYTES = 512 * 1024 * 1024
+
+#: What decoding a damaged file can raise below the checks that raise
+#: :class:`Hwp5Error` themselves. Type and attribute errors are left alone:
+#: they are faults of this package, not of the input.
+_INPUT_FAULTS = (ValueError, ArithmeticError, LookupError, struct.error)
+
+
+def convert(data: bytes) -> Converted:
+    """Convert the bytes of a ``.hwp`` file into HWPX package parts.
+
+    Every failure caused by the input is an :class:`Hwp5Error`; when it wraps
+    another exception that one is its ``__cause__``.
+    """
+
+    if len(data) > MAX_FILE_BYTES:
+        raise limit_exceeded("the file is larger than the size limit", size=len(data), limit=MAX_FILE_BYTES)
+    try:
+        return _convert(data)
+    except Hwp5Error:
+        raise
+    except RecursionError as exc:
+        raise limit_exceeded("the file nests its content too deeply", reason=type(exc).__name__) from exc
+    except MemoryError as exc:
+        raise limit_exceeded("the file needs more memory than is available", reason=type(exc).__name__) from exc
+    except _INPUT_FAULTS as exc:
+        raise damaged("the file holds a value that cannot be read", reason=type(exc).__name__) from exc
+
+
+def _defines_section(paragraph: rec.Record) -> bool:
+    """Whether the paragraph holds a section definition (``secd``)."""
+
+    return any(bt.record_ctrl_id(child) == "secd" for child in paragraph.children)
+
+
+def _sections(doc: Hwp5File) -> list[rec.RecordStream]:
+    """The document's sections. A section stream whose later paragraph
+    defines a section of its own (a file not written by Hancom) holds that
+    many sections: Hancom starts a section at each definition."""
+
+    out: list[rec.RecordStream] = []
+    for stream in doc.sections:
+        groups: list[list[rec.Record]] = [[]]
+        for record in stream.roots:
+            if record.tag == rec.PARA_HEADER and groups[-1] and _defines_section(record):
+                groups.append([])
+            groups[-1].append(record)
+        if len(groups) == 1:
+            out.append(stream)
+            continue
+        for group in groups:
+            out.append(rec.RecordStream([r for top in group for r in top.walk()], group))
+    return out
+
+
+def _convert(data: bytes) -> Converted:
     doc = read_hwp5(data)
+    doc.sections = _sections(doc)
     info = di.decode_docinfo(doc.docinfo)
     report = ConversionReport()
     header = doc.header
@@ -277,9 +423,9 @@ def convert(data: bytes) -> Converted:
             files[charts[item_id]] = chart
         if href.startswith("BinData/"):
             files[href] = payload
-    files["Contents/header.xml"] = build_header(
-        info, len(doc.sections), link_doc=link_doc, license_mark=license_mark
-    )
+    # The header goes before the sections in the package; it is built after
+    # them, as it lists a border and fill of nothing when they refer to one.
+    files["Contents/header.xml"] = b""
     memos = memo_bodies(doc.sections)
     master_pages: list[bytes] = []
     counts: list[int] = []
@@ -291,6 +437,14 @@ def convert(data: bytes) -> Converted:
         counts.append(len(master_pages) - before)
     for _ in memos:
         report.skip("memo-body")
+    blank_used = any(_refers_to_no_border_fill(part) for part in parts + master_pages)
+    if blank_used:
+        blank = blank_border_fill_id(info)
+        parts = [_to_blank_border_fill(part, blank) for part in parts]
+        master_pages = [_to_blank_border_fill(page, blank) for page in master_pages]
+    files["Contents/header.xml"] = build_header(
+        info, len(doc.sections), link_doc=link_doc, license_mark=license_mark, blank_border_fill=blank_used
+    )
     # Each section's master pages come just before it, as Hancom stores them.
     first = 0
     for index, (part, count) in enumerate(zip(parts, counts)):
@@ -308,13 +462,48 @@ def convert(data: bytes) -> Converted:
     if scripts is not None:
         for (_, href), text in zip(_SCRIPT_PARTS, scripts):
             files[href] = text.encode("utf-16-le", errors="surrogatepass")
-    files["Contents/content.hpf"] = _content_hpf(summary, counts, bins, scripts is not None)
+    replies = _memo_replies(doc, report)
+    if replies is not None:
+        files["Contents/memoExtended.xml"] = replies
+    sources = _bibliography(doc, report)
+    if sources is not None:
+        files["Custom/bibliography.xml"] = sources
+    files["Contents/content.hpf"] = _content_hpf(
+        summary, counts, bins, scripts is not None, replies is not None, sources is not None
+    )
     files["META-INF/container.xml"] = CONTAINER_XML
     files["META-INF/manifest.xml"] = MANIFEST_XML
     # The header leaves out tracked changes it cannot express.
     if track_changes(info) is None:
         report.skip("track-changes")
+    # The document's saved versions (DocHistory), which Hancom's conversion
+    # keeps as DocHistory parts, are not converted.
+    if any(path.startswith("DocHistory/") for path in doc.compound.stream_paths()):
+        report.skip("doc-history")
+    _note_damage(doc, report)
     return Converted(files, report, doc)
+
+
+#: What the reader noted (``Hwp5File.notes``) that is a sign of damage, and the name it goes by in the report;
+#: ``view_text`` (the body read from ViewText, as a document tracking changes keeps it) is none.
+_DAMAGE_NOTES = {
+    "docinfo_level_jumps": "docinfo-level-jumps",
+    "section_level_jumps": "section-level-jumps",
+    "section_count_mismatch": "section-count-mismatch",
+}
+
+
+def _note_damage(doc: Hwp5File, report: ConversionReport) -> None:
+    """Carry the signs of damage the reader collected into *report* (``damaged``): they were collected and
+    then read nowhere, so a partly damaged file opened as a sound one with less in it (ENG-13)."""
+
+    for note, kind in _DAMAGE_NOTES.items():
+        report.damage(kind, int(doc.notes.get(note, 0)))
+    for section in doc.sections:
+        for paragraph in bt.iter_paragraphs(section.roots):
+            report.damage("malformed-controls", paragraph.malformed_controls)
+            if paragraph.text_record is not None and paragraph.text_units < paragraph.char_count:
+                report.damage("paragraph-text-short")
 
 
 def to_hwpx_bytes(files: dict[str, bytes]) -> bytes:

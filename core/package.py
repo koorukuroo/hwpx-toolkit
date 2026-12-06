@@ -48,6 +48,32 @@ def _local_record_span(data, info):
     return off, data_start, data_start + info.compress_size
 
 
+_CFB_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+
+
+def refuse_hwp_target(dst):
+    """산출물 경로 판정. 이 도구는 HWPX(ZIP)만 쓴다.
+
+    - ``.hwp`` 이름에는 쓰지 않는다: HWPX 바이트가 HWP 5.0 이름을 달면 한/글·다른 도구가
+      형식을 잘못 짚고, 원본 ``.hwp``를 경고 없이 덮어쓸 수 있다.
+    - 이미 있는 HWP 5.0(복합 파일) 문서는 이름과 상관없이 덮어쓰지 않는다.
+    (python-hwpx 7.0의 ``hwp5-overwrite-existing``·``output-name-not-hwpx`` 판정과 같은 규칙)
+    """
+    dst = Path(dst)
+    if dst.suffix.lower() == ".hwp":
+        raise PackageError(
+            f"출력은 HWPX입니다 — .hwp 이름으로 쓰지 않습니다: {dst.name} "
+            f"→ '{dst.stem}.hwpx'처럼 .hwpx로 지정하세요")
+    try:
+        with open(dst, "rb") as fh:
+            head = fh.read(8)
+    except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
+        return
+    if head == _CFB_MAGIC:
+        raise PackageError(
+            f"이미 있는 HWP 5.0 문서는 덮어쓰지 않습니다: {dst.name} — 다른 이름의 .hwpx로 지정하세요")
+
+
 def atomic_write(dst, data):
     """같은 디렉터리의 임시 파일에 쓴 뒤 os.replace — 중간에 실패해도 반쪽 파일이
     dst 이름으로 남지 않는다."""

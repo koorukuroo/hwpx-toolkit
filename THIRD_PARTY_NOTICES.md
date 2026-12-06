@@ -6,10 +6,10 @@ hwpx-toolkit 자체 코드는 MIT (LICENSE 참조). 아래 외부 컴포넌트�
 
 - 저작권: Copyright 2025-2026 airmang
 - 라이선스: Apache License 2.0 — 전문은 `vendor/pyhwpx_hwp5/LICENSE`, 고지는 `vendor/pyhwpx_hwp5/NOTICE`
-- 버전: python-hwpx 6.8.0 (https://github.com/airmang/python-hwpx)
+- 버전: python-hwpx 7.1.0 (https://github.com/airmang/python-hwpx)
 - 사용 범위: `from-hwp` 커맨드의 기본 엔진(HWP 5.0 → OWPML 파트). 순수 Python.
 - 변경: lxml 의존을 표준 라이브러리 호환 계층(`_etree.py`)으로 대체했고, `getparent()` 두 곳을
-  바꿨으며, 오류 클래스를 패키지 안으로 옮겼다. 변경 파일에는 `hwpx-toolkit:` 주석을 남겼다
+  바꿨으며(7.1.0 갱신 때 `getprevious()`·`iterchildren()` 포함), 오류 클래스를 패키지 안으로 옮겼다. 변경 파일에는 `hwpx-toolkit:` 주석을 남겼다
   (Apache-2.0 §4(b)에 따른 변경 고지). 상세는 `vendor/pyhwpx_hwp5/README.md`.
 
 ## @rhwp/core (vendor/rhwp/)

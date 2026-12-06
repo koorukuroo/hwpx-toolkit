@@ -181,3 +181,18 @@ base 템플릿은 OWPML 스펙 기반 클린룸 작성물이다. 구조 검증(v
   표의 `inMargin`을 쓰는 것. 표 inMargin을 셀 여백과 같은 510/510/141/141로 고침. 양쪽정렬
   단어 간격 벌어짐 → `breakNonLatinWord="BREAK_WORD"`(글자 단위 줄나눔)로 고침.
 - [ ] 고친 뒤 표 글자 좌우 여백(1.8mm)과 본문 단어 간격이 정상인가.
+
+## 2026-12-06 — 동봉 HWP5 리더 python-hwpx 7.1.0으로 갱신, 패키지 규칙 조정 (한컴 육안 확인 대기)
+
+- 변경: `vendor/pyhwpx_hwp5`를 python-hwpx 6.8.0 → 7.1.0 읽기 측으로 갱신(stdlib 포팅 유지).
+  실물 .hwp 38건에서 PyPI 7.1.0(lxml) 원본과 포팅본 출력이 C14N 비교로 같다(`container.rdf` 선언
+  위치만 다름). 6.8.0 대비 38건 모두 header·section이 달라졌다: 글머리표 `checkedChar`, `.hwp` 누름틀의
+  `metaTag=""`, 꺾인 대각선·빈 테두리("없음") 정의, 한 문단의 쪽번호 위치는 마지막 것만, 그림 투명도·
+  반전, 음수 높이 칸, 메모 답글(`memoExtended.xml`)·참고 문헌(`Custom/bibliography.xml`), 손상 징후 보고
+  (`report.damaged`), 손상 파일 상한 검사(CFB 순환·중첩·압축 해제 총량).
+- 변경(출력 경로): 모든 쓰기 커맨드와 `from-hwp`가 `.hwp` 이름 출력과 이미 있는 HWP 5.0 파일 덮어쓰기를
+  거부한다(python-hwpx 7.0 `hwp5-overwrite-existing`·`output-name-not-hwpx`와 같은 규칙).
+- 변경(check): `mimetype` 자리·압축 위반과, secPr가 구역 첫 문단이 아닌 뒤 문단에 있는 것을 오류 →
+  경고로 낮췄다(python-hwpx 7.1 #811·#912: 한/글은 이런 파일을 열고 스스로 저장하기도 하며, 뒤 문단의
+  secPr는 거기서 새 구역을 연다). 구역에 secPr가 아예 없으면 여전히 오류다.
+- [ ] 7.1.0 엔진 변환본(글머리표·누름틀·대각선 테두리가 있는 실물 1~2건)이 한컴에서 원본과 같게 열리는가.

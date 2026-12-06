@@ -68,7 +68,7 @@ def test_python_engine_converts_fixture_and_passes_check(tmp_path):
     r = convert.hwp_to_hwpx(FIXTURE, out, engine="python")
     assert r["engine"] == "python"
     assert r["ok"] and r["check"]["ok"], r["check"]["errors"]
-    assert r["report"] == {"unconverted": {}, "dropped": {}, "notes": {}}
+    assert r["report"] == {"unconverted": {}, "dropped": {}, "damaged": {}, "notes": {}}
     from core.analyze import extract_text
     assert "Term of" in extract_text(out)
 

@@ -104,7 +104,8 @@ from-hwp도 기본 엔진(python, vendor/pyhwpx_hwp5)은 stdlib이며, rhwp 폴�
    (rule 13·18 참조). 사용자가 변환을 원하지 않으면 한글에서
    "다른 이름으로 저장 → HWPX"를 안내한다. **.hwp 산출은 불가**하다 — ".hwp로
    저장해줘"에는 .hwpx로 만든 뒤 한글에서 .hwp로 저장하도록 안내하고, 확장자만
-   .hwp로 바꿔 전달하지 않는다.
+   .hwp로 바꿔 전달하지 않는다. CLI는 `.hwp` 이름의 출력과 이미 있는 HWP 5.0 파일
+   (이름과 무관) 덮어쓰기를 거부한다(`ok: false`) — 출력은 다른 이름의 `.hwpx`로 준다.
 5. new/build는 validate를 자동 실행한다. 출력 JSON의 ok가 false면 산출물을
    사용자에게 전달하지 않는다.
 6. 마크다운 지원 범위: #~###### 제목, -/* 불릿과 1. 순서 목록(2칸 들여쓰기마다
@@ -182,6 +183,9 @@ from-hwp도 기본 엔진(python, vendor/pyhwpx_hwp5)은 stdlib이며, rhwp 폴�
       내용)·`report.dropped`(HWPX에 자리가 없는 데이터)가 비어 있지 않으면 종류와 개수를
       사용자에게 그대로 알린다(예: `memo-body 2` → 메모 본문 2건 누락). 비어 있으면
       글자·문단·테두리·글머리표·표 안의 표·그림·각주·쪽번호·줄바꿈이 모두 옮겨진 것이다.
+      `report.damaged`(손상 징후: `malformed-controls`, `paragraph-text-short`,
+      `section-level-jumps` 등)가 비어 있지 않으면 원본 .hwp가 일부 손상돼 내용이 빠졌을 수
+      있음을 알리고 한컴에서 원본과 대조하도록 권한다.
     - `engine: rhwp`(python 엔진이 파일을 못 읽어 폴백, `fallback_reason` 동반):
       `report.known_losses`(표 안의 표·그림·각주, 글머리표 정의, 쪽번호·필드 컨트롤, 형광펜)를
       사용자에게 알리고, 중요한 문서면 한컴에서 원본과 육안 대조를 권한다.

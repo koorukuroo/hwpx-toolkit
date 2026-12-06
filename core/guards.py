@@ -341,12 +341,14 @@ def validate_package(path):
         errors.append("required-missing: Contents/section*.xml")
 
     if "mimetype" in names:
+        # 자리·압축은 OCF 권고일 뿐 한/글은 이런 파일을 열고 스스로 그렇게 저장하기도 한다
+        # (python-hwpx 7.1 #811). 우리가 쓰는 산출물은 늘 첫 항목·STORED로 쓴다.
         if names[0] != "mimetype":
-            errors.append("mimetype-not-first: mimetype이 첫 엔트리가 아님")
+            warnings.append("mimetype-not-first: mimetype이 첫 엔트리가 아님 (한/글은 연다)")
         with zipfile.ZipFile(pkg.path) as zf:
             info = zf.getinfo("mimetype")
             if info.compress_type != zipfile.ZIP_STORED:
-                errors.append("mimetype-not-stored: STORED가 아님")
+                warnings.append("mimetype-not-stored: STORED가 아님 (한/글은 연다)")
         if pkg.read("mimetype") != MIMETYPE_VALUE:
             errors.append("mimetype-bad-content: application/hwp+zip 아님")
 
@@ -410,7 +412,13 @@ def validate_package(path):
             has_secpr = (first_run is not None and
                          first_run.find(f"{{{NS_HP}}}secPr") is not None)
             if not has_secpr:
-                errors.append(f"secpr-missing: {sec_name} 첫 문단 첫 런에 secPr 없음")
+                if tree.find(f".//{{{NS_HP}}}secPr") is None:
+                    errors.append(f"secpr-missing: {sec_name} 구역에 secPr 없음")
+                else:
+                    # 한/글은 그 문단에서 새 구역을 열고 앞 문단은 기본 용지·여백으로 놓는다
+                    # (손상 아님, python-hwpx 7.1 #912). 옮기면 쪽 나눔이 바뀌므로 그대로 둔다.
+                    warnings.append(f"secpr-not-first: {sec_name} secPr가 첫 문단 첫 런이 아님 "
+                                    "— 앞 문단은 기본 용지·여백으로 열린다")
         _section_structure(sec_name, tree, errors, warnings)
     _package_structure(pkg, names, trees, sections, errors, warnings)
 
