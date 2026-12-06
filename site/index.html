@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HWPX Toolkit — 한글(HWPX) 문서 생성·편집·변환 도구</title>
+<meta name="description" content="한글(한컴오피스) HWPX 문서를 읽고, 생성하고, 편집하고, 검증하는 Python CLI이자 Claude Code 스킬. 마크다운→HWPX 생성, 양식 빈칸 채우기, 원본 보존 편집, HWP→HWPX 변환, 공문서 표기 검수. 의존성 없음, MIT.">
+<link rel="canonical" href="https://koorukuroo.github.io/hwpx-toolkit/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="HWPX Toolkit">
+<meta property="og:title" content="HWPX Toolkit — 한글 문서 생성·편집·변환 도구">
+<meta property="og:description" content="HWPX 문서를 읽고, 생성하고, 편집하고, 검증하는 Python CLI·Claude Code 스킬. HWP→HWPX 변환 지원.">
+<meta property="og:url" content="https://koorukuroo.github.io/hwpx-toolkit/">
+<meta property="og:image" content="https://koorukuroo.github.io/hwpx-toolkit/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "HWPX Toolkit",
+  "alternateName": "hwpx-toolkit",
+  "description": "A Python toolkit and Claude Code skill for reading, creating, editing, and validating Korean HWPX (Hancom Office Hangul) documents, with HWP-to-HWPX conversion support.",
+  "url": "https://koorukuroo.github.io/hwpx-toolkit/",
+  "codeRepository": "https://github.com/koorukuroo/hwpx-toolkit",
+  "programmingLanguage": "Python",
+  "runtimePlatform": "Python 3.9+",
+  "license": "https://opensource.org/licenses/MIT",
+  "inLanguage": ["ko", "en"],
+  "keywords": "HWPX, HWP, 한글, 한컴오피스, Hancom, OWPML, 공문서, Claude Code skill, markdown to hwpx"
+}
+</script>
+<style>
+  :root {
+    --paper: #fbfaf7;
+    --ground: #f2f0ea;
+    --ink: #181c25;
+    --muted: #5b606b;
+    --faint: #646872;
+    --rule: #dcd8ce;
+    --navy: #1f3a68;
+    --navy-soft: #e3e9f4;
+    --code-bg: #171b24;
+    --code-ink: #e7e9ee;
+    --sans: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+    --serif: "Noto Serif KR", "AppleMyungjo", "Nanum Myeongjo", "Batang", serif;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 17px/1.75 var(--sans); word-break: keep-all; overflow-wrap: anywhere;
+  }
+  a { color: var(--navy); text-underline-offset: 3px; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 28px; }
+
+  header.top { border-bottom: 1px solid var(--rule); }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+  .brand { font-weight: 700; letter-spacing: -0.01em; color: var(--ink); text-decoration: none; }
+  .brand b { color: var(--navy); }
+  nav a { margin-left: 22px; color: var(--muted); text-decoration: none; font-size: 15px; }
+  nav a:hover { color: var(--ink); }
+
+  .hero { background: var(--ground); border-bottom: 1px solid var(--rule); overflow: hidden; }
+  .hero .wrap { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 56px; align-items: center; padding-top: 72px; padding-bottom: 0; }
+  .hero h1 { margin: 0; font-size: clamp(34px, 4.6vw, 52px); line-height: 1.2; letter-spacing: -0.02em; }
+  .hero h1 .sub { display: block; margin-top: 12px; font-family: var(--serif); font-weight: 700; font-size: 0.56em; color: var(--navy); letter-spacing: 0; }
+  .lead { margin: 26px 0 0; font-size: 19px; color: #2b303b; }
+  .lead-en { margin: 14px 0 0; color: var(--muted); font-size: 16px; line-height: 1.6; }
+  .actions { margin: 32px 0 72px; display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn { display: inline-block; padding: 12px 20px; border-radius: 6px; font-weight: 600; font-size: 16px; text-decoration: none; }
+  .btn.primary { background: var(--navy); color: #fff; }
+  .btn.primary:hover { background: #172d53; }
+  .btn.ghost { border: 1px solid #b9b4a7; color: var(--ink); }
+  .btn.ghost:hover { border-color: var(--ink); }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: -48px 0 64px; padding: 0; list-style: none; font-size: 14px; color: var(--muted); }
+  .facts li::before { content: "■"; color: var(--navy); font-size: 9px; margin-right: 7px; vertical-align: 2px; }
+
+  figure.sheet { margin: 0; align-self: end; }
+  figure.sheet img {
+    display: block; width: 100%; height: auto; background: #fff;
+    box-shadow: 0 1px 0 rgba(0,0,0,.04), 0 18px 40px -14px rgba(0,0,0,.22);
+    border-radius: 2px 2px 0 0;
+  }
+  figure.sheet figcaption { position: absolute; left: -9999px; }
+
+  section { padding: 84px 0; border-bottom: 1px solid var(--rule); }
+  section:last-of-type { border-bottom: 0; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 12px; margin: 0 0 14px; font-weight: 700; color: var(--navy); font-size: 15px; }
+  .eyebrow .chip { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; background: var(--navy); color: #fff; font-family: var(--sans); font-weight: 700; font-size: 15px; }
+  h2 { margin: 0 0 14px; font-size: clamp(26px, 3vw, 32px); line-height: 1.35; letter-spacing: -0.015em; }
+  .intro { margin: 0 0 40px; max-width: 46em; color: var(--muted); }
+
+  .uses { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; border-top: 2px solid var(--ink); }
+  .use { padding: 26px 28px 28px 0; border-bottom: 1px solid var(--rule); }
+  .use:nth-child(odd) { border-right: 1px solid var(--rule); }
+  .use:nth-child(even) { padding-left: 28px; }
+  .use h3 { margin: 0 0 6px; font-size: 19px; }
+  .use p { margin: 0 0 14px; color: var(--muted); font-size: 16px; }
+  .use code { display: inline-block; font-family: var(--mono); font-size: 13.5px; background: var(--navy-soft); color: var(--navy); padding: 2px 7px; border-radius: 4px; }
+
+  pre { margin: 0; padding: 22px 24px; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; overflow-x: auto; font: 13.5px/1.7 var(--mono); }
+  .hero .wrap > *, .two > * { min-width: 0; }
+  pre .c { color: #8b93a5; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
+  .two h3 { margin: 0 0 10px; font-size: 18px; }
+  .two p { margin: 0 0 16px; color: var(--muted); font-size: 16px; }
+
+  table.themes { width: 100%; border-collapse: collapse; font-size: 15px; border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+  table.themes th, table.themes td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  table.themes thead th { background: var(--navy-soft); color: var(--navy); font-weight: 700; border-bottom: 1px solid #c4cfe3; }
+  table.themes td:first-child { font-family: var(--mono); font-size: 14px; white-space: nowrap; }
+
+  .principles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; }
+  .principles h3 { margin: 0 0 8px; font-size: 18px; padding-top: 14px; border-top: 3px solid var(--navy); }
+  .principles p { margin: 0; color: var(--muted); font-size: 16px; }
+
+  section.en { background: var(--ground); }
+  section.en p { max-width: 46em; color: #2b303b; }
+  section.en ul { padding-left: 1.2em; max-width: 46em; color: #2b303b; }
+  section.en li { margin: 4px 0; }
+
+  footer { padding: 36px 0 48px; color: var(--faint); font-size: 14px; border-top: 1px solid var(--rule); }
+  footer p { margin: 4px 0; }
+
+  @media (max-width: 860px) {
+    .hero .wrap, .two { grid-template-columns: 1fr; }
+    .hero .wrap { gap: 8px; padding-top: 48px; }
+    figure.sheet { max-width: 520px; }
+    .principles { grid-template-columns: 1fr; gap: 28px; }
+    .uses { grid-template-columns: 1fr; }
+    .use, .use:nth-child(odd), .use:nth-child(even) { padding: 22px 0; border-right: 0; }
+    nav a:not(.gh) { display: none; }
+    table.themes { font-size: 14px; }
+    table.themes th:nth-child(3), table.themes td:nth-child(3) { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><b>HWPX</b> Toolkit</a>
+    <nav>
+      <a href="#uses">기능</a>
+      <a href="#start">시작하기</a>
+      <a href="#themes">테마</a>
+      <a href="#english">English</a>
+      <a class="gh" href="https://github.com/koorukuroo/hwpx-toolkit">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="wrap">
+      <div>
+        <h1>HWPX Toolkit<span class="sub">한글 문서 생성·편집·변환 도구</span></h1>
+        <p class="lead">한글(한컴오피스) HWPX 문서를 읽고, 생성하고, 편집하고, 검증하는 Python CLI이자 Claude Code 스킬입니다. HWP(5.x) → HWPX 변환도 지원합니다.</p>
+        <p class="lead-en" lang="en">A Python toolkit and Claude Code skill for reading, creating, editing, and validating Korean HWPX documents, with HWP-to-HWPX conversion support.</p>
+        <div class="actions">
+          <a class="btn primary" href="https://github.com/koorukuroo/hwpx-toolkit">GitHub 저장소</a>
+          <a class="btn ghost" href="#start">시작하기</a>
+        </div>
+        <ul class="facts">
+          <li>설치할 패키지 없음 (Python 3.9+)</li>
+          <li>원본 바이트 보존 편집</li>
+          <li>MIT 라이선스</li>
+        </ul>
+      </div>
+      <figure class="sheet">
+        <img src="assets/report-preview.png" width="870" height="910"
+             alt="마크다운 한 장을 report 테마로 만든 한글 문서의 첫 쪽 미리보기: 남색 Ⅰ·Ⅱ·Ⅲ 번호 칩 제목, □·○ 항목 기호, 머리글 행이 연한 남색인 표">
+        <figcaption>마크다운에서 만든 report 테마 문서 (render 미리보기)</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <section id="uses">
+    <div class="wrap">
+      <p class="eyebrow"><span class="chip">Ⅰ</span>할 수 있는 일</p>
+      <h2>받은 양식부터 새 보고서까지, 한글 문서를 명령 한 줄로</h2>
+      <p class="intro">모든 편집 명령은 결과를 내놓기 전에 구조 검사를 통과해야 합니다. 한컴오피스에서 열리지 않을 파일은 요청한 이름으로 만들어지지 않습니다.</p>
+      <div class="uses">
+        <div class="use">
+          <h3>마크다운으로 문서 만들기</h3>
+          <p>제목·목록·표·그림·각주·머리말과 쪽번호까지. 공문·보고서 서식에 맞춘 테마 네 가지를 고릅니다.</p>
+          <code>new 보고서.md --theme report</code>
+        </div>
+        <div class="use">
+          <h3>받은 양식의 빈칸 채우기</h3>
+          <p>라벨 옆 빈 셀, 체크박스, 괄호 빈칸, 누름틀을 찾아 값을 넣고, 다시 읽어 제대로 들어갔는지 확인합니다.</p>
+          <code>fill 신청서.hwpx --analyze</code>
+        </div>
+        <div class="use">
+          <h3>기존 문서 고치기</h3>
+          <p>문구 교체, 표 셀·행·열, 글자·문단 서식, 용지·다단, 머리말·쪽번호, 그림. 바뀐 부분 말고는 원본 그대로 둡니다.</p>
+          <code>replace 원본.hwpx 결과.hwpx --map map.json</code>
+        </div>
+        <div class="use">
+          <h3>.hwp 변환과 검수</h3>
+          <p>HWP 5.x를 HWPX로 옮기고, 옮기지 못한 내용은 종류별 개수로 보고합니다. 날짜·금액·붙임·끝. 같은 공문서 표기도 점검합니다.</p>
+          <code>from-hwp 공고문.hwp -o 공고문.hwpx</code>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="wrap two">
+      <div>
+        <p class="eyebrow"><span class="chip">Ⅱ</span>시작하기</p>
+        <h2>내려받아 바로 실행</h2>
+        <p>표준 라이브러리만 쓰므로 <code>pip install</code>이 필요 없습니다. 결과는 JSON으로 나오고, 실패하면 종료 코드 2를 돌려줍니다.</p>
+        <h3>Claude Code 스킬로 쓰기</h3>
+        <p>스킬 폴더에 연결하면 “이 양식 채워줘”, “보고서로 만들어줘” 같은 말로 쓸 수 있습니다. 진입점은 <a href="https://github.com/koorukuroo/hwpx-toolkit/blob/main/SKILL.md">SKILL.md</a>입니다.</p>
+      </div>
+      <pre><span class="c"># 받기</span>
+git clone https://github.com/koorukuroo/hwpx-toolkit
+cd hwpx-toolkit
+
+<span class="c"># 마크다운 → 한글 문서</span>
+python3 scripts/hwpx.py new 보고서.md -o 보고서.hwpx
+
+<span class="c"># 양식 채우기</span>
+python3 scripts/hwpx.py fill 신청서.hwpx 제출.hwpx \
+  --values values.json
+
+<span class="c"># .hwp → .hwpx 변환 후 표기 검수</span>
+python3 scripts/hwpx.py from-hwp 공고문.hwp -o 공고문.hwpx
+python3 scripts/hwpx.py lint 공고문.hwpx
+
+<span class="c"># Claude Code 스킬로 등록</span>
+ln -s "$(pwd)" ~/.claude/skills/hwpx-toolkit</pre>
+    </div>
+  </section>
+
+  <section id="themes">
+    <div class="wrap">
+      <p class="eyebrow"><span class="chip">Ⅲ</span>테마</p>
+      <h2>같은 마크다운, 네 가지 문서 서식</h2>
+      <p class="intro">글꼴·크기·목록 기호·표 선은 테마가 정합니다. 모든 테마에 한컴 표준 스타일 23종이 들어 있습니다.</p>
+      <table class="themes">
+        <thead><tr><th>테마</th><th>쓰임</th><th>글꼴 (본문 / 제목)</th><th>특징</th></tr></thead>
+        <tbody>
+          <tr><td>report</td><td>보고서·계획서</td><td>휴먼명조 15pt / HY헤드라인M</td><td>Ⅰ·Ⅱ 번호 칩, □ ○ - 항목 기호, 남색 굵은 표 선</td></tr>
+          <tr><td>gonmun</td><td>공문</td><td>휴먼명조 15pt / HY헤드라인M</td><td>1. 가. 1) 가) 번호 체계, 위·아래 굵은 표 선</td></tr>
+          <tr><td>base</td><td>일반 문서 (기본)</td><td>함초롬바탕 11pt / 함초롬돋움</td><td>남색 제목, 회색 밑선</td></tr>
+          <tr><td>modern</td><td>가벼운 문서</td><td>맑은 고딕 11pt</td><td>왼쪽 정렬, 파란 강조</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="principles">
+    <div class="wrap">
+      <p class="eyebrow"><span class="chip">Ⅳ</span>설계 원칙</p>
+      <h2>문서를 망가뜨리지 않는 것이 먼저</h2>
+      <div class="principles" style="margin-top:36px">
+        <div>
+          <h3>바이트 보존</h3>
+          <p>ZIP을 통째로 다시 쓰지 않고 바뀐 XML 파트만 교체합니다. 그림·글꼴·스타일은 원본 바이트 그대로 남습니다.</p>
+        </div>
+        <div>
+          <h3>전달 전 검증</h3>
+          <p>XML이 맞아도 한컴이 못 여는 경우가 있습니다. 실제로 겪은 사고 패턴까지 검사하고, 통과한 결과만 내놓습니다.</p>
+        </div>
+        <div>
+          <h3>원본 .hwp는 건드리지 않음</h3>
+          <p>.hwp는 읽어서 별도의 .hwpx로 옮길 뿐, .hwp 이름으로 쓰거나 기존 .hwp를 덮어쓰지 않습니다.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="english" class="en" lang="en">
+    <div class="wrap">
+      <p class="eyebrow"><span class="chip">EN</span>In English</p>
+      <h2>A toolkit for Korean HWPX documents</h2>
+      <p>HWPX is the XML-based (OWPML, KS X 6101) document format of Hancom Office Hangul, the word processor used across Korean government, schools and companies. HWPX Toolkit is a dependency-free Python CLI and a Claude Code skill that lets people and agents work with these documents directly.</p>
+      <ul>
+        <li><strong>Create</strong> HWPX from Markdown with four themes styled after Korean public-sector reports and official letters.</li>
+        <li><strong>Fill</strong> received forms: label cells, checkboxes, blanks in brackets and form fields, verified after writing.</li>
+        <li><strong>Edit</strong> text, tables, styles, page setup, headers, page numbers and images while keeping untouched parts byte-identical.</li>
+        <li><strong>Convert</strong> legacy HWP 5.x files to HWPX with a bundled pure-Python engine, reporting anything it could not carry over.</li>
+        <li><strong>Validate</strong> every output against structural rules and known Hancom failure patterns before it is delivered.</li>
+      </ul>
+      <p>Python 3.9+, standard library only. MIT licensed. Source and documentation: <a href="https://github.com/koorukuroo/hwpx-toolkit">github.com/koorukuroo/hwpx-toolkit</a>.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>HWPX Toolkit · MIT 라이선스 · <a href="https://github.com/koorukuroo/hwpx-toolkit">GitHub</a></p>
+    <p>HWP 변환에 python-hwpx(Apache-2.0)와 @rhwp/core(MIT)를 동봉합니다. 자세한 고지는 <a href="https://github.com/koorukuroo/hwpx-toolkit/blob/main/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a>에 있습니다. 한글·한컴오피스는 한글과컴퓨터의 상표이며, 이 프로젝트는 한글과컴퓨터와 관계가 없습니다.</p>
+  </div>
+</footer>
+</body>
+</html>

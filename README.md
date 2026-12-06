@@ -5,6 +5,8 @@
 A Python toolkit and Claude Code skill for reading, creating, editing, and validating
 Korean HWPX (Hancom Office Hangul) documents, with HWP-to-HWPX conversion support.
 
+소개 페이지: <https://koorukuroo.github.io/hwpx-toolkit/>
+
 - **의존성 없음** — 코어와 CLI는 Python 3.9+ 표준 라이브러리만 사용합니다 (`pip install` 불필요; 동봉한 HWP 변환 엔진은 상위 프로젝트 기준 3.10+). HWP→HWPX 변환(`from-hwp`)도 동봉한 순수 Python 엔진(python-hwpx의 HWP5 리더를 stdlib로 포팅)으로 동작하며, Node.js 18+는 rhwp 폴백 엔진에만 필요합니다.
 - **원본 보존 편집** — 문서를 고칠 때 변경된 XML 파트만 교체하고, 나머지 ZIP 엔트리는 **바이트 단위로 동일**하게 유지합니다. 이미지·글꼴·스타일이 재저장으로 손상되지 않습니다.
 - **전달 전 검증 게이트** — 모든 편집 커맨드가 `check`를 자동 실행합니다. 구조 오류나 한컴에서 문제를 일으키는 알려진 패턴이 발견되면 종료 코드 2로 실패합니다.
@@ -30,7 +32,7 @@ python3 scripts/hwpx.py lint 공고문.hwpx
 저장소를 받은 뒤 바로 실행할 수 있습니다.
 
 ```bash
-git clone <이 저장소> hwpx-toolkit
+git clone https://github.com/koorukuroo/hwpx-toolkit
 cd hwpx-toolkit
 python3 scripts/hwpx.py validate 아무문서.hwpx      # 동작 확인
 ```
