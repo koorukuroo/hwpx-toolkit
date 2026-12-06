@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-12-06T12:02:48.170Z",
+        "reason": "Claude: hero figure.sheet is intentionally flush to the hero's bottom edge (page rising out of frame); text containers have 28px+ padding, verified in 1280/390px screenshots"
+      },
+      {
+        "rule": "undersized-ui-text",
+        "value": "*",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-12-06T12:02:48.206Z",
+        "reason": "Claude: L160 is the h1 subtitle at 0.56em of a 34-52px h1 (19-29px rendered); only sub-11px glyph is the decorative ::before square bullet"
+      }
+    ]
+  }
+}
